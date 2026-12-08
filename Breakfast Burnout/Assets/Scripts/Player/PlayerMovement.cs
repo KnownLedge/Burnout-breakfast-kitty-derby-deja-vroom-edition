@@ -72,6 +72,7 @@ public class PlayerMovement : NetworkBehaviour
     public float hopTime; //How long the hop last before gravity kicks in
     public float hopForce;
     public float driftGrav; //Extra gravity while drifting
+    public ForceMode driftForceType = ForceMode.Acceleration; //Type of sideways force to apply while drifting
     public float driftForce; //Force to apply on the kart sideways while drifting
 
 
@@ -81,6 +82,8 @@ public class PlayerMovement : NetworkBehaviour
     public float driftInfluencePos = 0f; //How much left/right inputs influence the drift angle drifing into the turn
     public float driftInfluenceNeg = 0f; //How much left/right inputs influence the drift angle drifing away from the turn
     public float driftPivot; //How much the drift changes the turn angle by while drift is active
+    public float driftSnap = 0; //Repositions the velocity direction to the intended drift angle by the percent given (1 is 100%)
+    public float hopPivot = 0; //instantly turns the player forward by this amount when hitting the drift hop
     public float[] driftRequirements = { 3, 6, 9 };
     public float[] boostStrengths = { 5, 8, 10 };
     public float[] boostBursts = { 5, 8, 10 };
@@ -346,6 +349,7 @@ public class PlayerMovement : NetworkBehaviour
                     else
                     {
                         driftDirection = Input.GetAxis("Horizontal") > 0 ? 1 : -1;
+                        plrKart.transform.Rotate(new Vector3(0, hopPivot * driftDirection, 0));
                     }
                         turnPointer.transform.forward = plrKart.transform.forward;
                     turnPointer.transform.Rotate(new Vector3(0, driftPivot * driftDirection, 0));
@@ -400,6 +404,20 @@ public class PlayerMovement : NetworkBehaviour
 
                             turnPointer.transform.forward = plrKart.transform.forward;
                             turnPointer.transform.Rotate(new Vector3(0, driftPivot * driftDirection, 0));
+
+
+                            //TESTING INSTALOCKING MOMENTUM TO DRIFT DIRECTION
+
+                            Vector3 forceDir = hVelocity.normalized;
+                            Vector3 playerDir;
+
+                            playerDir = driveForward;
+
+                            Vector3 correctedHVelocity = Vector3.Lerp(forceDir, playerDir, driftSnap).normalized * hVelocity.magnitude;
+
+                            plrObjRb.linearVelocity = new Vector3(correctedHVelocity.x, plrObjRb.linearVelocity.y, correctedHVelocity.z);
+
+                            //END OF TEST
                         }
 
                         //Visual
@@ -646,7 +664,7 @@ public class PlayerMovement : NetworkBehaviour
                     hopTimer += Time.deltaTime;
 
 
-                    plrObjRb.AddForce((turnPointer.transform.right * driftDirection) * driftForce, ForceMode.Acceleration);
+                    plrObjRb.AddForce((turnPointer.transform.right * driftDirection) * driftForce, driftForceType);
 
                     if (hopTimer > hopTime)
                     {
@@ -801,6 +819,16 @@ public class PlayerMovement : NetworkBehaviour
     public void setRaceProgress(float raceProg)
     {
         raceProgress.Value = raceProg;
+    }
+
+
+    private void OnDrawGizmos()
+    {
+        float debugLen = 3f;
+
+        Debug.DrawLine(plrObj.transform.position, plrObj.transform.position + hVelocity.normalized * debugLen, Color.green);
+        Debug.DrawLine(plrObj.transform.position, plrObj.transform.position + turnPointer.transform.forward * debugLen, Color.yellow);
+       // Debug.DrawLine(transform.position, transform.position + hVelocity * debugLen, Color.green);
     }
 
 

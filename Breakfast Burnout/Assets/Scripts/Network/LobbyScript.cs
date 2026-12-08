@@ -25,7 +25,7 @@ public class LobbyScript : MonoBehaviour
     private Lobby joinLobby;
     private Lobby currentLobby;
     private float heartbeatTimer;
-    private float heartbeatTimerMax = 15f;
+    private float heartbeatTimerMax = 7f;
     private float lobbyUpdateTimer;
     private float lobbyUpdateTimerMax = 1.1f;
     public string playerName;
@@ -45,8 +45,19 @@ public class LobbyScript : MonoBehaviour
     [SerializeField] private List<Image> joinedLobbyPlayerIcons;
     [SerializeField] private NetworkPlayerCustomization customizationInfo;
 
+    [SerializeField] private GameObject lobbySettingUI;
+
+    [SerializeField] private Toggle LobbySetting_PrivateToggle;
+    [SerializeField] private Slider LobbySetting_MaxPlayersSlider;
+    [SerializeField] private TMP_Dropdown LobbySetting_GMDropDown;
+    [SerializeField] private TMP_Dropdown LobbySetting_ItemDropDown;
+    [SerializeField] private TMP_Dropdown LobbySetting_MapRotDropDown;
+    [SerializeField] private TMP_Dropdown LobbySetting_StartMapDropDown;
+
+
     [SerializeField] private int maxLobbyPlayerId = 5;
     [SerializeField] private string defaultGameScene = "RyanTestScene";
+    [SerializeField] private List<string> selectedMapScene = new List<string>();
 
     public RelayScript relayScript;
 
@@ -56,6 +67,11 @@ public class LobbyScript : MonoBehaviour
     public static int expectedPlayers = 2;
 
     private string KEY_START_GAME = "0";
+
+    private string KEY_GAMEMODE_S_ONE = "Game_Mode";
+    private string KEY_ITEMOP_S_TWO = "Item Options";
+    private string KEY_MAPOP_S_THREE = "Map Rotation";
+    private string KEY_STARTMAP_S_FOUR = "Starting Map";
 
     private static string lobbyCode;
 
@@ -209,12 +225,16 @@ public class LobbyScript : MonoBehaviour
                 Player = GetPlayer(),
                 Data = new Dictionary<string, DataObject>
                 {
-                    { KEY_START_GAME, new DataObject(DataObject.VisibilityOptions.Member, "0") }
-
+                    { KEY_START_GAME, new DataObject(DataObject.VisibilityOptions.Member, "0") },
+                    { KEY_GAMEMODE_S_ONE, new DataObject(DataObject.VisibilityOptions.Public, "0", DataObject.IndexOptions.S1)},
+                    { KEY_ITEMOP_S_TWO, new DataObject(DataObject.VisibilityOptions.Public, "0", DataObject.IndexOptions.S2)},
+                    { KEY_MAPOP_S_THREE, new DataObject(DataObject.VisibilityOptions.Public, "0", DataObject.IndexOptions.S3)},
+                    { KEY_STARTMAP_S_FOUR, new DataObject(DataObject.VisibilityOptions.Public, "Figure8", DataObject.IndexOptions.S4)}
                 }
             };
 
             Lobby lobby = await LobbyService.Instance.CreateLobbyAsync(lobbyName, maxPlayers, createOptions);
+
 
             hostLobby = lobby;
             currentLobby = hostLobby;
@@ -225,12 +245,27 @@ public class LobbyScript : MonoBehaviour
             lobbyList.SetActive(false);
             joinedLobbyUI.SetActive(true);
             startLobbyButton.SetActive(true);
+            lobbySettingUI.SetActive(true); //Show Lobby settings to host
+            SettingsInteraction(true);
             UpdateJoinedLobbyUI(lobby);
         }
         catch (LobbyServiceException e)
         {
             Debug.Log(e);
         }
+    }
+
+    private void SettingsInteraction(bool canInteract) //Turns On/Off being able to change settings, should be on for the host and off for any joiners
+    {
+        LobbySetting_PrivateToggle.interactable = canInteract;
+
+        LobbySetting_MaxPlayersSlider.interactable = canInteract;
+
+        LobbySetting_GMDropDown.interactable = canInteract;
+        LobbySetting_ItemDropDown.interactable = canInteract;
+        LobbySetting_MapRotDropDown.interactable = canInteract;
+        LobbySetting_StartMapDropDown.interactable = canInteract;
+
     }
 
     public async void ListLobbies() //Public to connect to Refresh button
@@ -309,6 +344,27 @@ public class LobbyScript : MonoBehaviour
             joinedLobbyPlayerIcons[i].sprite = null;
             joinedLobbyPlayerIcons[i].color = new Color(0, 0, 0, 0);
         }
+        if (joinLobby != null)
+        {
+            LobbySetting_PrivateToggle.isOn = joinLobby.IsPrivate;
+
+            LobbySetting_MaxPlayersSlider.value = joinLobby.MaxPlayers;
+
+            LobbySetting_GMDropDown.value = int.Parse(joinLobby.Data[KEY_GAMEMODE_S_ONE].Value);
+            LobbySetting_ItemDropDown.value = int.Parse(joinLobby.Data[KEY_ITEMOP_S_TWO].Value);
+            LobbySetting_MapRotDropDown.value = int.Parse(joinLobby.Data[KEY_MAPOP_S_THREE].Value);
+            int tally = 0; //Foreach loop was comfy im sorry
+                           //Start map has to account for dev inputted map values, so this option is tracked by string in the lobby, and therefore needs to be converted to a drop down value if at all possible
+            foreach (TMP_Dropdown.OptionData option in LobbySetting_StartMapDropDown.options)
+            {
+                if (option.text == joinLobby.Data[KEY_MAPOP_S_THREE].Value)
+                {
+                    LobbySetting_StartMapDropDown.value = tally;
+                }
+                tally++;
+            }
+        }
+
     }
 
     private void Update()
@@ -361,6 +417,8 @@ public class LobbyScript : MonoBehaviour
             lobbyList.SetActive(false);
             joinedLobbyUI.SetActive(true);
             startLobbyButton.SetActive(false);
+            lobbySettingUI.SetActive(true); //Show Lobby settings to player
+            SettingsInteraction(false); //Prevent them from changing settings (they are not the host)
             UpdateJoinedLobbyUI(joinLobby);
         }
         catch (LobbyServiceException e)
@@ -431,6 +489,8 @@ public class LobbyScript : MonoBehaviour
             createLobbyButton.SetActive(true);
             joinedLobbyUI.SetActive(false);
             lobbyList.SetActive(true);
+            lobbySettingUI.SetActive(false); //Hide Lobby settings
+            SettingsInteraction(false); //Disable changing lobby settings as a fail safe
             hostLobby = null;
             joinLobby = null;
             currentLobby = null;
@@ -513,6 +573,53 @@ public class LobbyScript : MonoBehaviour
             LeaveLobby();
         }
         SceneManager.LoadScene("MainMenu");
+    }
+
+    //LOBBY SETTINGS FUNCTIONS
+
+    public async void SetLobbyPrivate(bool setting) //Sets current lobby to private
+    {
+        Lobby lobby = await LobbyService.Instance.UpdateLobbyAsync(hostLobby.Id, new UpdateLobbyOptions
+        {
+
+            IsPrivate = LobbySetting_PrivateToggle.isOn
+
+        });
+        //Update lobby settings to set lobby to private
+    }
+
+    public async void SetLobbyPlayerCount() //Sets max player count
+    {
+        if (hostLobby != null)
+        {
+            int setting = (int)LobbySetting_MaxPlayersSlider.value;
+            Lobby lobby = await LobbyService.Instance.UpdateLobbyAsync(hostLobby.Id, new UpdateLobbyOptions
+            {
+
+                MaxPlayers = setting
+
+            });
+            //Update lobby settings to change PlayerCount
+        }
+    }
+
+    public async void SetLobbyGameMode()
+    {
+        try
+        {
+            int setting = LobbySetting_GMDropDown.value;
+            Lobby lobby = await LobbyService.Instance.UpdateLobbyAsync(hostLobby.Id, new UpdateLobbyOptions
+            {
+                Data = new Dictionary<string, DataObject> {
+                        { KEY_GAMEMODE_S_ONE, new DataObject(DataObject.VisibilityOptions.Public, setting.ToString(), DataObject.IndexOptions.S1)}
+                        }
+            });
+            //Update lobby settings to change PlayerCount
+        }
+            catch (LobbyServiceException e)
+            {
+                Debug.Log(e);
+            }
     }
 
 }
