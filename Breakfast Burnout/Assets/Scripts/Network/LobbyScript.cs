@@ -21,6 +21,8 @@ public class LobbyScript : MonoBehaviour
     // https://www.youtube.com/watch?v=-KDlEBfCBiU&t=1071s
     //https://www.youtube.com/watch?v=msPNJ2cxWfw&t=6s
 
+    public List<string> MapSceneList;
+
     private Lobby hostLobby;
     private Lobby joinLobby;
     private Lobby currentLobby;
@@ -48,16 +50,19 @@ public class LobbyScript : MonoBehaviour
     [SerializeField] private GameObject lobbySettingUI;
 
     [SerializeField] private Toggle LobbySetting_PrivateToggle;
+    [SerializeField] private TMP_Text LobbySetting_MaxPlayersTextPrompt;
     [SerializeField] private Slider LobbySetting_MaxPlayersSlider;
     [SerializeField] private TMP_Dropdown LobbySetting_GMDropDown;
     [SerializeField] private TMP_Dropdown LobbySetting_ItemDropDown;
     [SerializeField] private TMP_Dropdown LobbySetting_MapRotDropDown;
     [SerializeField] private TMP_Dropdown LobbySetting_StartMapDropDown;
+    [SerializeField] private TMP_InputField LobbySetting_ForceStartMap;
 
 
     [SerializeField] private int maxLobbyPlayerId = 5;
     [SerializeField] private string defaultGameScene = "RyanTestScene";
-    [SerializeField] private List<string> selectedMapScene = new List<string>();
+
+    private string targetGameScene = "RACESCENE";
 
     public RelayScript relayScript;
 
@@ -173,7 +178,16 @@ public class LobbyScript : MonoBehaviour
                     gameIconID = IconID;
                     gameColorID = ColorID;
                     expectedPlayers = lobby.Players.Count;
-                    SceneManager.LoadScene(defaultGameScene);
+                    targetGameScene = joinLobby.Data[KEY_STARTMAP_S_FOUR].Value;
+                    try
+                    {
+                        SceneManager.LoadScene(targetGameScene);
+                    }
+                    catch (UnityException e)
+                    {
+                        Debug.Log("Scene error: " + e.Message);
+                        SceneManager.LoadScene(defaultGameScene);
+                    }
                     if (hostLobby == null)
                     {
                         relayScript.JoinRelay(joinLobby.Data[KEY_START_GAME].Value);
@@ -229,7 +243,7 @@ public class LobbyScript : MonoBehaviour
                     { KEY_GAMEMODE_S_ONE, new DataObject(DataObject.VisibilityOptions.Public, "0", DataObject.IndexOptions.S1)},
                     { KEY_ITEMOP_S_TWO, new DataObject(DataObject.VisibilityOptions.Public, "0", DataObject.IndexOptions.S2)},
                     { KEY_MAPOP_S_THREE, new DataObject(DataObject.VisibilityOptions.Public, "0", DataObject.IndexOptions.S3)},
-                    { KEY_STARTMAP_S_FOUR, new DataObject(DataObject.VisibilityOptions.Public, "Figure8", DataObject.IndexOptions.S4)}
+                    { KEY_STARTMAP_S_FOUR, new DataObject(DataObject.VisibilityOptions.Public, defaultGameScene, DataObject.IndexOptions.S4)}
                 }
             };
 
@@ -355,9 +369,9 @@ public class LobbyScript : MonoBehaviour
             LobbySetting_MapRotDropDown.value = int.Parse(joinLobby.Data[KEY_MAPOP_S_THREE].Value);
             int tally = 0; //Foreach loop was comfy im sorry
                            //Start map has to account for dev inputted map values, so this option is tracked by string in the lobby, and therefore needs to be converted to a drop down value if at all possible
-            foreach (TMP_Dropdown.OptionData option in LobbySetting_StartMapDropDown.options)
+            foreach (string option in MapSceneList)
             {
-                if (option.text == joinLobby.Data[KEY_MAPOP_S_THREE].Value)
+                if (option == joinLobby.Data[KEY_STARTMAP_S_FOUR].Value)
                 {
                     LobbySetting_StartMapDropDown.value = tally;
                 }
@@ -542,8 +556,17 @@ public class LobbyScript : MonoBehaviour
                 gameIconID = IconID;
                 gameColorID = ColorID;
                 expectedPlayers = hostLobby.Players.Count;
+                targetGameScene = hostLobby.Data[KEY_STARTMAP_S_FOUR].Value;
+                try
+                {
+                    SceneManager.LoadScene(targetGameScene);
+                }
+                catch(UnityException e)
+                {
+                    Debug.Log("Scene error: " + e.Message);
+                    SceneManager.LoadScene(defaultGameScene);
+                }
 
-                SceneManager.LoadScene(defaultGameScene);
 
                 string relayCode = await relayScript.CreateRelay();
 
@@ -593,6 +616,12 @@ public class LobbyScript : MonoBehaviour
         if (hostLobby != null)
         {
             int setting = (int)LobbySetting_MaxPlayersSlider.value;
+            if(setting < hostLobby.Players.Count)
+            {
+                LobbySetting_MaxPlayersSlider.value = hostLobby.Players.Count;
+                setting = hostLobby.Players.Count;
+                //Don't allow host to set playercount lower than current amount of players in the lobby (That would be confusing)
+            }
             Lobby lobby = await LobbyService.Instance.UpdateLobbyAsync(hostLobby.Id, new UpdateLobbyOptions
             {
 
@@ -601,25 +630,79 @@ public class LobbyScript : MonoBehaviour
             });
             //Update lobby settings to change PlayerCount
         }
+        LobbySetting_MaxPlayersTextPrompt.text = "Max Players: " + LobbySetting_MaxPlayersSlider.value.ToString();
     }
 
     public async void SetLobbyGameMode()
     {
-        try
+        if (hostLobby != null)
         {
-            int setting = LobbySetting_GMDropDown.value;
-            Lobby lobby = await LobbyService.Instance.UpdateLobbyAsync(hostLobby.Id, new UpdateLobbyOptions
+            try
             {
-                Data = new Dictionary<string, DataObject> {
+
+                int setting = LobbySetting_GMDropDown.value;
+                Lobby lobby = await LobbyService.Instance.UpdateLobbyAsync(hostLobby.Id, new UpdateLobbyOptions
+                {
+                    Data = new Dictionary<string, DataObject> {
                         { KEY_GAMEMODE_S_ONE, new DataObject(DataObject.VisibilityOptions.Public, setting.ToString(), DataObject.IndexOptions.S1)}
                         }
-            });
-            //Update lobby settings to change PlayerCount
-        }
+                });
+                //Update lobby settings to change GameMode
+            }
             catch (LobbyServiceException e)
             {
                 Debug.Log(e);
             }
+        }
+    }
+
+
+    public async void SetLobbyStartMap()
+    {
+        if (hostLobby != null)
+        {
+            try
+            {
+                int setting = LobbySetting_StartMapDropDown.value;
+
+
+                Lobby lobby = await LobbyService.Instance.UpdateLobbyAsync(hostLobby.Id, new UpdateLobbyOptions
+                {
+                    Data = new Dictionary<string, DataObject> {
+                        { KEY_STARTMAP_S_FOUR, new DataObject(DataObject.VisibilityOptions.Public, MapSceneList[setting], DataObject.IndexOptions.S4)}
+                        }
+                });
+                //Update lobby settings to change Starting Map
+            }
+            catch (LobbyServiceException e)
+            {
+                Debug.Log(e);
+            }
+        }
+    }
+
+    public async void SetLobbyStartMapDebugMap()
+    {
+        if (hostLobby != null)
+        {
+            try
+            {
+                string setting = LobbySetting_ForceStartMap.text;
+
+                Lobby lobby = await LobbyService.Instance.UpdateLobbyAsync(hostLobby.Id, new UpdateLobbyOptions
+                {
+                    Data = new Dictionary<string, DataObject> {
+                        { KEY_STARTMAP_S_FOUR, new DataObject(DataObject.VisibilityOptions.Public, setting, DataObject.IndexOptions.S4)}
+                        }
+                });
+                //Update lobby settings to change Starting Map, to whatever scene we so wish (Provided it is infact in build settings.)
+                Debug.Log("Scene changed to: " + setting);
+            }
+            catch (LobbyServiceException e)
+            {
+                Debug.Log(e);
+            }
+        }
     }
 
 }

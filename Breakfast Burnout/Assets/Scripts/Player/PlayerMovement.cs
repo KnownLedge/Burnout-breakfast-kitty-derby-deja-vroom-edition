@@ -48,6 +48,10 @@ public class PlayerMovement : NetworkBehaviour
 
     public GameObject gameHUD;
 
+    [Header("IMPORTANT")]
+    public bool OFFLINE_ONLY = false;
+
+
     [Header("Speed")]
     public float acceleration;
     public float topSpeed;
@@ -118,6 +122,7 @@ public class PlayerMovement : NetworkBehaviour
     public bool freeRoam = false; //Skips race start phase if true
     public float inputDeadzone = 0.45f;
 
+
     [Header("DEBUG")]
     //SPEED
     [SerializeField] private float currentSpeed;
@@ -163,7 +168,12 @@ public class PlayerMovement : NetworkBehaviour
     //REFERENCE
     [SerializeField] private Transform reversePointer; //child of turnpointer that faces the opposite direction, for easy reversing force
 
-
+    private void Awake()
+    {
+        if (NetworkInfo.PLAYING_ONLINE && OFFLINE_ONLY) { 
+        Destroy(gameObject);
+        }
+    }
     void Start()
     {
 
